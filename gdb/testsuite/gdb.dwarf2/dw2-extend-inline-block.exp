@@ -600,11 +600,6 @@ foreach test_spec $test_list {
     set build_dwarf_func [lindex $test_spec 1]
     set check_block_func [lindex $test_spec 2]
 
-    if {$build_dwarf_func == "build_dwarf_for_contiguous_block_3"} {
-	# Work around PR gdb/33930.
-	continue
-    }
-
     with_test_prefix $prefix {
 	set asm_file [standard_output_file ${testfile}-${suffix}.S]
 	$build_dwarf_func $asm_file
