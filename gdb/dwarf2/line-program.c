@@ -185,10 +185,11 @@ private:
   unrelocated_addr m_last_address;
   unsigned int m_last_line = 0;
 
-  /* Set to true when a previous line at the same address (using
-     m_last_address) had LEF_IS_STMT set in m_flags.  This is reset to false
-     when a line entry at a new address (m_address different to
-     m_last_address) is processed.  */
+  /* The m_stmt_at_address value of the last line entry.  */
+  bool m_stmt_at_last_address = false;
+
+  /* Set to true when this or an earlier entry at the same address has
+     LEF_IS_STMT set in m_flags.  */
   bool m_stmt_at_address = false;
 
   /* When true, record the lines we decode.  */
@@ -430,6 +431,12 @@ dwarf_find_and_extend_inline_block_range (dwarf2_cu *cu,
 void
 lnp_state_machine::record_line (bool end_sequence)
 {
+  /* Track whether we have seen any IS_STMT true at m_address in case we
+     have multiple line table entries all at m_address.  */
+  if (m_last_address != m_address)
+    m_stmt_at_address = false;
+  m_stmt_at_address |= (m_flags & LEF_IS_STMT) != 0;
+
   if (dwarf_line_debug)
     {
       gdb_printf (gdb_stdlog,
@@ -446,7 +453,7 @@ lnp_state_machine::record_line (bool end_sequence)
     }
 
   if (m_address != m_last_address
-      && m_stmt_at_address
+      && m_stmt_at_last_address
       && m_cu->producer_is_gcc ()
       && (m_flags & LEF_IS_STMT) == 0)
     dwarf_find_and_extend_inline_block_range (m_cu, m_last_address,
@@ -501,14 +508,9 @@ lnp_state_machine::record_line (bool end_sequence)
 	}
     }
 
-  /* Track whether we have seen any IS_STMT true at m_address in case we
-     have multiple line table entries all at m_address.  */
-  if (m_last_address != m_address)
-    m_stmt_at_address = false;
-  m_stmt_at_address |= (m_flags & LEF_IS_STMT) != 0;
-
   m_last_address = m_address;
   m_last_line = m_line;
+  m_stmt_at_last_address = m_stmt_at_address;
 }
 
 lnp_state_machine::lnp_state_machine (struct dwarf2_cu *cu, gdbarch *arch)
