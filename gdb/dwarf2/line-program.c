@@ -504,12 +504,10 @@ lnp_state_machine::record_line (bool end_sequence)
   /* Track whether we have seen any IS_STMT true at m_address in case we
      have multiple line table entries all at m_address.  */
   if (m_last_address != m_address)
-    {
-      m_stmt_at_address = false;
-      m_last_address = m_address;
-    }
+    m_stmt_at_address = false;
   m_stmt_at_address |= (m_flags & LEF_IS_STMT) != 0;
 
+  m_last_address = m_address;
   m_last_line = m_line;
 }
 
