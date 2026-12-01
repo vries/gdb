@@ -82,10 +82,6 @@ fi
 
 # Add host-specific settings.
 case "${host}" in
-  *-*-solaris*)
-    # Solaris 11.4 <python2.7/ceval.h> uses #pragma no_inline that GCC
-    # doesn't understand.
-    build_warnings="$build_warnings -Wno-unknown-pragmas" ;;
   *)
     # Intentionally left empty.  If a default case is required, add another
     # case statement, as for the Wformat settings.
