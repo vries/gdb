@@ -58,5 +58,18 @@
     do_write ("unblocked 2");
     sleep (1);
     printf ("after sleep: got=%d\n", (int) got);
+
+    sigset_t cur;
+    sigprocmask (SIG_BLOCK, NULL, &cur);
+    printf ("end: blocked=%d\n", sigismember (&cur, SIGPIPE));
+    show_pending ("end");
+    struct sigaction sa;
+    sigaction (SIGPIPE, NULL, &sa);
+    printf ("end: handler ok=%d\n", sa.sa_handler == handler);
+
+    got = 0;
+    raise (SIGPIPE);
+    printf ("end: after raise got=%d\n", (int) got);
+
     return 0;
   }
