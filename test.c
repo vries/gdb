@@ -8,6 +8,9 @@
   static void handler (int sig) { got = 1; }
   static int fd[2];
 
+  static volatile sig_atomic_t got_usr1;
+  static void usr1_handler (int sig) { got_usr1 = 1; }
+
   static void
   do_write (const char *what)
   {
@@ -41,7 +44,8 @@
     do_write ("unblocked 1");
 
     sigprocmask (SIG_BLOCK, &set, NULL);
-    got = 0;
+    do_write ("blocked 1");
+    do_write ("blocked 2");
     show_pending ("before sigtimedwait");
 
     struct timespec zero = { 0, 0 };
@@ -69,6 +73,21 @@
     got = 0;
     raise (SIGPIPE);
     printf ("end: after raise got=%d\n", (int) got);
+
+    signal (SIGUSR1, usr1_handler);
+    got_usr1 = 0;
+    raise (SIGUSR1);
+    printf ("end: after raise SIGUSR1 got_usr1=%d\n", (int) got_usr1);
+
+    sigprocmask (SIG_BLOCK, &set, NULL);
+    raise (SIGPIPE);
+    show_pending ("end: after blocked raise");
+    errno = 0;
+    s = sigtimedwait (&set, NULL, &zero);
+    e = errno;
+    printf ("end: sigtimedwait: %d errno=%d\n", s, e);
+    show_pending ("end: after sigtimedwait");
+    sigprocmask (SIG_UNBLOCK, &set, NULL);
 
     return 0;
   }
