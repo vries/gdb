@@ -43,8 +43,12 @@
     sigprocmask (SIG_BLOCK, &set, NULL);
     do_write ("blocked 1");
     do_write ("blocked 2");
-    show_pending ("before unblock");
+    show_pending ("before sigwait");
 
+    int sig = 0;
+    int s = sigwait (&set, &sig);
+    printf ("sigwait: %d sig=%d\n", s, sig);
+    show_pending ("after sigwait");
 
     sigprocmask (SIG_UNBLOCK, &set, NULL);
     printf ("after unblock: got=%d\n", (int) got);
