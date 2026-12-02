@@ -1,0 +1,62 @@
+  #include <signal.h>
+  #include <stdio.h>
+  #include <unistd.h>
+  #include <errno.h>
+  #include <time.h>
+
+  static volatile sig_atomic_t got;
+  static void handler (int sig) { got = 1; }
+  static int fd[2];
+
+  static void
+  do_write (const char *what)
+  {
+    char c = 0;
+    got = 0;
+    errno = 0;
+    int r = write (fd[1], &c, 1);
+    int e = errno;
+    printf ("%s: r=%d errno=%d got=%d\n", what, r, e, (int) got);
+  }
+
+  static void
+  show_pending (const char *what)
+  {
+    sigset_t p;
+    sigpending (&p);
+    printf ("%s: pending=%d\n", what, sigismember (&p, SIGPIPE));
+  }
+
+  int
+  main (void)
+  {
+    sigset_t set;
+    sigemptyset (&set);
+    sigaddset (&set, SIGPIPE);
+
+    signal (SIGPIPE, handler);
+    pipe (fd);
+    close (fd[0]);
+
+    do_write ("unblocked 1");
+
+    sigprocmask (SIG_BLOCK, &set, NULL);
+    do_write ("blocked 1");
+    do_write ("blocked 2");
+    show_pending ("before sigtimedwait");
+
+    struct timespec zero = { 0, 0 };
+    errno = 0;
+    int s = sigtimedwait (&set, NULL, &zero);
+    int e = errno;
+    printf ("sigtimedwait: %d errno=%d\n", s, e);
+    show_pending ("after sigtimedwait");
+
+    sigprocmask (SIG_UNBLOCK, &set, NULL);
+    printf ("after unblock: got=%d\n", (int) got);
+
+    do_write ("unblocked 2");
+    sleep (1);
+    printf ("after sleep: got=%d\n", (int) got);
+    return 0;
+  }
