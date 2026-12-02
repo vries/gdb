@@ -42,7 +42,14 @@
 
     sigprocmask (SIG_BLOCK, &set, NULL);
     got = 0;
-    show_pending ("while blocked");
+    show_pending ("before sigtimedwait");
+
+    struct timespec zero = { 0, 0 };
+    errno = 0;
+    int s = sigtimedwait (&set, NULL, &zero);
+    int e = errno;
+    printf ("sigtimedwait: %d errno=%d\n", s, e);
+    show_pending ("after sigtimedwait");
 
     sigprocmask (SIG_UNBLOCK, &set, NULL);
     printf ("after unblock: got=%d\n", (int) got);
