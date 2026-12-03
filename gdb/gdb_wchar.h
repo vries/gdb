@@ -43,6 +43,7 @@
    provide wrappers for the wchar_t functionality we use.  */
 
 
+#undef HAVE_ICONV
 #if defined (HAVE_ICONV)
 #include <iconv.h>
 #else
