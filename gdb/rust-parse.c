@@ -583,6 +583,18 @@ lex_multibyte_char (const char *text, int *len)
   if (text[quote] == '\0')
     return 0;
 
+  if (quote == 1)
+    {
+      gdb_byte b = static_cast<gdb_byte> (text[0]);
+      if (b <= 0x7f)
+	{
+	  /* All host character set encodings are ASCII supersets.  So if we
+	     have a single byte in the 7-bit range, the conversion to
+	     HOST_UTF32 is trivial.  */
+	  return b;
+	}
+    }
+
   auto_obstack result;
   convert_between_encodings (host_charset (), HOST_UTF32,
 			     (const gdb_byte *) text,
