@@ -114,33 +114,56 @@ gdb_unicode_maps_to_host_charset (uint32_t c)
 #undef ICONV_CONST
 #define ICONV_CONST const
 
-/* We allow conversions from UTF-32, wchar_t, and the host charset.
-   We allow conversions to wchar_t and the host charset.
-   Return 1 if we are converting from UTF-32BE, 2 if from UTF32-LE,
-   0 otherwise.  This is used as a flag in calls to iconv.  */
+/* Return:
+   - 0 for host charset -> host charset
+   - 1 for UTF-32 / UTF-32BE -> host charset
+   - 2 for UTF-32LE -> host charset
+   - 3 for host charset -> HOST_UTF32 (UTF-32BE or UTF-32LE)
+   where wchar_t is handled the same as host charset.
+
+   Note that the Byte Order Mark for UTF-32 isn't supported.  */
 
 static iconv_t
 phony_iconv_open (const char *to, const char *from)
 {
-  if (!streq (to, "wchar_t") && !streq (to, GDB_DEFAULT_HOST_CHARSET))
+  bool from_host_charset
+    = streq (from, GDB_DEFAULT_HOST_CHARSET) || streq (from, "wchar_t");
+
+  if (from_host_charset && streq (to, HOST_UTF32))
+    {
+      /* Host charset -> HOST_UTF32 (UTF-32BE or UTF-32LE).  */
+      return 3;
+    }
+
+  bool to_host_charset
+    = streq (to, GDB_DEFAULT_HOST_CHARSET) || streq (to, "wchar_t");
+
+  if (!to_host_charset)
     {
       errno = EINVAL;
       return -1;
     }
 
   if (streq (from, "UTF-32BE") || streq (from, "UTF-32"))
-    return 1;
-
-  if (streq (from, "UTF-32LE"))
-    return 2;
-
-  if (!streq (from, "wchar_t") && !streq (from, GDB_DEFAULT_HOST_CHARSET))
     {
-      errno = EINVAL;
-      return -1;
+      /* UTF-32 / UTF-32BE -> host charset.  */
+      return 1;
     }
 
-  return 0;
+  if (streq (from, "UTF-32LE"))
+    {
+      /* UTF-32LE -> host charset.  */
+      return 2;
+    }
+
+  if (from_host_charset)
+    {
+      /* Host charset -> host charset.  */
+      return 0;
+    }
+
+  errno = EINVAL;
+  return -1;
 }
 
 static int
@@ -150,13 +173,45 @@ phony_iconv_close (iconv_t arg)
 }
 
 static size_t
-phony_iconv (iconv_t utf_flag, const char **inbuf, size_t *inbytesleft,
+phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
 	     char **outbuf, size_t *outbytesleft)
 {
-  if (utf_flag)
+  if (cd == 3)
+    {
+      /* Host charset -> HOST_UTF32 (UTF-32BE or UTF-32LE).  */
+      while (*inbytesleft >= 1)
+	{
+	  gdb_byte b = (*inbuf)[0];
+	  if (!gdb_unicode_maps_to_host_charset (b))
+	    {
+	      /* Invalid multibyte sequence.  */
+	      errno = EILSEQ;
+	      return -1;
+	    }
+
+	  if (*outbytesleft < 4)
+	    {
+	      /* Insufficient room in outbuf.  */
+	      errno = E2BIG;
+	      return -1;
+	    }
+
+	  uint32_t v = b;
+	  memcpy (*outbuf, &v, 4);
+
+	  *inbytesleft -= 1;
+	  *inbuf += 1;
+	  *outbytesleft -= 4;
+	  *outbuf += 4;
+	}
+
+      return 0;
+    }
+
+  if (cd)
     {
       enum bfd_endian endian
-	= utf_flag == 1 ? BFD_ENDIAN_BIG : BFD_ENDIAN_LITTLE;
+	= cd == 1 ? BFD_ENDIAN_BIG : BFD_ENDIAN_LITTLE;
       while (*inbytesleft >= 4)
 	{
 	  unsigned long c
