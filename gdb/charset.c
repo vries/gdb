@@ -25,6 +25,7 @@
 #include "charset-list.h"
 #include "gdbsupport/environ.h"
 #include "arch-utils.h"
+#include "gdbsupport/selftest.h"
 #include <utility>
 
 #ifdef USE_WIN32API
@@ -671,6 +672,54 @@ convert_between_encodings (const char *from, const char *to,
     }
 }
 
+/* See charset.h.  */
+
+gdb::byte_vector
+unicode_codepoint_to_utf8 (uint32_t value)
+{
+  bool surrogate = value >= 0xd800 && value <= 0xdfff;
+  bool out_of_range = value > 0x10ffff;
+  if (surrogate || out_of_range)
+    return {};
+
+  const gdb_byte mask_6bit = 0x3f;
+  const gdb_byte mask_5bit = 0x1f;
+  const gdb_byte mask_4bit = 0x0f;
+  const gdb_byte mask_3bit = 0x07;
+
+  if (value <= 0x7f)
+    {
+      gdb_byte c0 = value;
+      return { c0 };
+    }
+
+  if (value <= 0x7ff)
+    {
+      gdb_byte c0 = value & mask_6bit;
+      gdb_byte c1 = (value >> 6) & mask_5bit;
+      return { static_cast<gdb_byte> (c1 | 0b11000000U),
+	       static_cast<gdb_byte> (c0 | 0b10000000U) };
+    }
+
+  if (value <= 0xffff)
+    {
+      gdb_byte c0 = value & mask_6bit;
+      gdb_byte c1 = (value >> 6) & mask_6bit;
+      gdb_byte c2 = (value >> 12) & mask_4bit;
+      return { static_cast<gdb_byte> (c2 | 0b11100000U),
+	       static_cast<gdb_byte> (c1 | 0b10000000U),
+	       static_cast<gdb_byte> (c0 | 0b10000000U) };
+    }
+
+  gdb_byte c0 = value & mask_6bit;
+  gdb_byte c1 = (value >> 6) & mask_6bit;
+  gdb_byte c2 = (value >> 12) & mask_6bit;
+  gdb_byte c3 = (value >> 18) & mask_3bit;
+  return { static_cast<gdb_byte> (c3 | 0b11110000U),
+	   static_cast<gdb_byte> (c2 | 0b10000000U),
+	   static_cast<gdb_byte> (c1 | 0b10000000U),
+	   static_cast<gdb_byte> (c0 | 0b10000000U) };
+}
 
 
 /* Create a new iterator.  */
@@ -1075,6 +1124,54 @@ intermediate_encoding (void)
 
 #endif /* USE_INTERMEDIATE_ENCODING_FUNCTION */
 
+#if GDB_SELF_TEST
+
+namespace selftests {
+
+static void
+test_unicode_codepoint_to_utf8 ()
+{
+  /* U+0000 - U+007F.  */
+  SELF_CHECK (unicode_codepoint_to_utf8 (0)
+	      == (gdb::byte_vector {0x0}));
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x7f)
+	      == (gdb::byte_vector {0x7f}));
+
+  /* U+0080 - U+07FF.  */
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x80)
+	      == (gdb::byte_vector {0xc2, 0x80}));
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x7ff)
+	      == (gdb::byte_vector {0xdf, 0xbf}));
+
+  /* U+0800 - U+FFFF.  */
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x800)
+	      == (gdb::byte_vector {0xe0, 0xa0, 0x80}));
+  SELF_CHECK (unicode_codepoint_to_utf8 (0xffff)
+	      == (gdb::byte_vector {0xef, 0xbf, 0xbf}));
+
+  /* Before and after surrogates: U+D800 - U+DFFF.  */
+  SELF_CHECK (unicode_codepoint_to_utf8 (0xd7ff)
+	      == (gdb::byte_vector {0xed, 0x9f, 0xbf}));
+  SELF_CHECK (unicode_codepoint_to_utf8 (0xe000)
+	      == (gdb::byte_vector {0xee, 0x80, 0x80}));
+
+  /* U+010000 - U+10FFFF.  */
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x10000)
+	      == (gdb::byte_vector {0xf0, 0x90, 0x80, 0x80}));
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x10ffff)
+	      == (gdb::byte_vector {0xf4, 0x8f, 0xbf, 0xbf}));
+
+  /* Surrogates: U+D800 - U+DFFF.
+     Out of range: > U+10FFFF.  */
+  for (uint32_t value : {0xd800U, 0xdfffU, 0x110000U, 0xffffffffU})
+    SELF_CHECK (unicode_codepoint_to_utf8 (value)
+		== (gdb::byte_vector {}));
+}
+
+} /* namespace selftests */
+
+#endif /* GDB_SELF_TEST */
+
 INIT_GDB_FILE (charset)
 {
   /* The first element is always "auto".  */
@@ -1191,4 +1288,9 @@ To see a list of the character sets GDB supports, type\n\
 			set_target_wide_charset_sfunc,
 			show_target_wide_charset_name,
 			&setlist, &showlist);
+
+#if GDB_SELF_TEST
+  selftests::register_test ("unicode_codepoint_to_utf8",
+			    selftests::test_unicode_codepoint_to_utf8);
+#endif
 }
