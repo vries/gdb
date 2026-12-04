@@ -726,10 +726,8 @@ rust_parser::lex_string ()
 	  if (is_byte)
 	    obstack_1grow (&obstack, value);
 	  else
-	    convert_between_encodings (HOST_UTF32, "UTF-8",
-				       (gdb_byte *) &value,
-				       sizeof (value), sizeof (value),
-				       &obstack, translit_none);
+	    for (auto b : unicode_codepoint_to_utf8 (value))
+	      obstack_1grow (&obstack, b);
 	}
       else if (pstate->lexptr[0] == '\0')
 	error (_("Unexpected EOF in string"));
