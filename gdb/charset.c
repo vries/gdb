@@ -129,6 +129,8 @@ streq_case (const char *s1, const char *s2)
    - 2 for UTF-32LE -> host charset
    - 3 for host charset -> UTF-32BE
    - 4 for host charset -> UTF-32LE
+   - 5 for UTF-32BE -> UTF-8
+   - 6 for UTF-32LE -> UTF-8
    - -1 otherwise
 
    Note that:
@@ -161,11 +163,17 @@ phony_iconv_open (const char *to, const char *from)
     {
       if (to_host_charset)
 	return 1;
+
+      if (streq_case (to, "UTF-8"))
+	return 5;
     }
   else if (streq_case (from, "UTF-32LE"))
     {
       if (to_host_charset)
 	return 2;
+
+      if (streq_case (to, "UTF-8"))
+	return 6;
     }
 
   errno = EINVAL;
@@ -213,6 +221,45 @@ phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
 	  *inbuf += 1;
 	  *outbytesleft -= 4;
 	  *outbuf += 4;
+	}
+
+      return 0;
+    }
+
+  if (cd == 5 || cd == 6)
+    {
+      enum bfd_endian endian
+	= cd == 5 ? BFD_ENDIAN_BIG : BFD_ENDIAN_LITTLE;
+
+      while (*inbytesleft >= 4)
+	{
+	  uint32_t v
+	    = extract_unsigned_integer ((const gdb_byte *)*inbuf, 4, endian);
+
+	  auto utf8 = unicode_codepoint_to_utf8 (v);
+	  if (utf8.empty ())
+	    {
+	      errno = errno_invalid_multibyte_sequence;
+	      return -1;
+	    }
+
+	  if (*outbytesleft < utf8.size ())
+	    {
+	      errno = errno_insufficient_room;
+	      return -1;
+	    }
+	  memcpy (*outbuf, utf8.data (), utf8.size ());
+
+	  *inbytesleft -= 4;
+	  *inbuf += 4;
+	  *outbytesleft -= utf8.size ();
+	  *outbuf += utf8.size ();
+	}
+
+      if (*inbytesleft)
+	{
+	  errno = errno_incomplete_multibyte_sequence;
+	  return -1;
 	}
 
       return 0;
