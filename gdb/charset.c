@@ -79,9 +79,24 @@
 #undef GDB_DEFAULT_HOST_CHARSET
 #ifdef USE_WIN32API
 # define GDB_DEFAULT_HOST_CHARSET "CP1252"
+# define GDB_DEFAULT_HOST_CHARSET_IS_CP1252 1
 #else
 # define GDB_DEFAULT_HOST_CHARSET "ISO-8859-1"
 #endif
+
+/* Return true if Unicode codepoint C trivially maps to the host charset.  */
+
+static inline bool
+gdb_unicode_maps_to_host_charset (uint32_t c)
+{
+#ifdef GDB_DEFAULT_HOST_CHARSET_IS_CP1252
+  if (c >= 0x80 && c <= 0x9f)
+    return false;
+#endif
+
+  return c < 0x100;
+}
+
 #define GDB_DEFAULT_TARGET_CHARSET GDB_DEFAULT_HOST_CHARSET
 #define GDB_DEFAULT_TARGET_WIDE_CHARSET "UTF-32"
 #undef DEFAULT_CHARSET_NAMES
@@ -141,11 +156,13 @@ phony_iconv (iconv_t utf_flag, const char **inbuf, size_t *inbytesleft,
 	  unsigned long c
 	    = extract_unsigned_integer ((const gdb_byte *)*inbuf, 4, endian);
 
-	  if (c >= 256)
+	  if (!gdb_unicode_maps_to_host_charset (c))
 	    {
+	      /* Invalid multibyte sequence.  */
 	      errno = EILSEQ;
 	      return -1;
 	    }
+
 	  if (*outbytesleft < 1)
 	    {
 	      errno = E2BIG;
