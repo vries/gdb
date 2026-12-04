@@ -25,6 +25,7 @@
 #include "charset-list.h"
 #include "gdbsupport/environ.h"
 #include "arch-utils.h"
+#include "gdbsupport/selftest.h"
 #include <utility>
 
 #ifdef USE_WIN32API
@@ -591,6 +592,61 @@ convert_between_encodings (const char *from, const char *to,
     }
 }
 
+/* See charset.h.  */
+
+gdb::byte_vector
+unicode_codepoint_to_utf8 (uint32_t value)
+{
+  bool surrogate = value >= 0xd800 && value <= 0xdfff;
+  bool out_of_range = value > 0x10ffff;
+  if (surrogate || out_of_range)
+    {
+      /* Keep this error in sync with convert_between_encodings.  */
+      error (_("Could not convert character to \"UTF-8\" character set"));
+    }
+
+  gdb::byte_vector res;
+
+  const unsigned char mask_6bit = 0x3f;
+  const unsigned char mask_5bit = 0x1f;
+  const unsigned char mask_4bit = 0x0f;
+  const unsigned char mask_3bit = 0x07;
+
+  if (value <= 0x7f)
+    {
+      unsigned char c0 = value;
+      res.push_back (c0);
+    }
+  else if (value <= 0x7ff)
+    {
+      unsigned char c0 = value & mask_6bit;
+      unsigned char c1 = (value >> 6) & mask_5bit;
+      res.push_back (c1 | 0b11000000);
+      res.push_back (c0 | 0b10000000);
+    }
+  else if (value <= 0xffff)
+    {
+      unsigned char c0 = value & mask_6bit;
+      unsigned char c1 = (value >> 6) & mask_6bit;
+      unsigned char c2 = (value >> 12) & mask_4bit;
+      res.push_back (c2 | 0b11100000);
+      res.push_back (c1 | 0b10000000);
+      res.push_back (c0 | 0b10000000);
+    }
+  else
+    {
+      unsigned char c0 = value & mask_6bit;
+      unsigned char c1 = (value >> 6) & mask_6bit;
+      unsigned char c2 = (value >> 12) & mask_6bit;
+      unsigned char c3 = (value >> 18) & mask_3bit;
+      res.push_back (c3 | 0b11110000);
+      res.push_back (c2 | 0b10000000);
+      res.push_back (c1 | 0b10000000);
+      res.push_back (c0 | 0b10000000);
+    }
+
+  return res;
+}
 
 
 /* Create a new iterator.  */
@@ -995,6 +1051,52 @@ intermediate_encoding (void)
 
 #endif /* USE_INTERMEDIATE_ENCODING_FUNCTION */
 
+#if GDB_SELF_TEST
+
+namespace selftests {
+
+static void
+test_unicode_codepoint_to_utf8 ()
+{
+  SELF_CHECK (unicode_codepoint_to_utf8 (0)
+	      == (gdb::byte_vector {0x0}));
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x7f)
+	      == (gdb::byte_vector {0x7f}));
+
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x80)
+	      == (gdb::byte_vector {0xc2, 0x80}));
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x7ff)
+	      == (gdb::byte_vector {0xdf, 0xbf}));
+
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x800)
+	      == (gdb::byte_vector {0xe0, 0xa0, 0x80}));
+  SELF_CHECK (unicode_codepoint_to_utf8 (0xffff)
+	      == (gdb::byte_vector {0xef, 0xbf, 0xbf}));
+
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x10000)
+	      == (gdb::byte_vector {0xf0, 0x90, 0x80, 0x80}));
+  SELF_CHECK (unicode_codepoint_to_utf8 (0x10ffff)
+	      == (gdb::byte_vector {0xf4, 0x8f, 0xbf, 0xbf}));
+
+  for (uint32_t value : {0xd800, 0xdfff, 0x110000})
+    {
+      bool seen_error = false;
+      try
+	{
+	  unicode_codepoint_to_utf8 (value);
+	}
+      catch (const gdb_exception_error &)
+	{
+	  seen_error = true;
+	}
+      SELF_CHECK (seen_error);
+    }
+}
+
+} /* namespace selftests */
+
+#endif /* GDB_SELF_TEST */
+
 INIT_GDB_FILE (charset)
 {
   /* The first element is always "auto".  */
@@ -1111,4 +1213,9 @@ To see a list of the character sets GDB supports, type\n\
 			set_target_wide_charset_sfunc,
 			show_target_wide_charset_name,
 			&setlist, &showlist);
+
+#if GDB_SELF_TEST
+  selftests::register_test ("unicode_codepoint_to_utf8",
+			    selftests::test_unicode_codepoint_to_utf8);
+#endif
 }
