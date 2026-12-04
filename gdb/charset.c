@@ -120,6 +120,7 @@ gdb_unicode_maps_to_host_charset (uint32_t c)
    - 1 for UTF-32 / UTF-32BE -> host charset
    - 2 for UTF-32LE -> host charset
    - 3 for host charset -> HOST_UTF32 (UTF-32BE or UTF-32LE)
+   - 4 for HOST_UTF32 (UTF-32BE or UTF-32LE) -> UTF-8
    where wchar_t is handled the same as host charset.
 
    Note that the Byte Order Mark for UTF-32 isn't supported.  */
@@ -134,6 +135,12 @@ phony_iconv_open (const char *to, const char *from)
     {
       /* Host charset -> HOST_UTF32 (UTF-32BE or UTF-32LE).  */
       return 3;
+    }
+
+  if (streq (from, HOST_UTF32) && streq (to, "UTF-8"))
+    {
+      /* HOST_UTF32 (UTF-32BE or UTF-32LE) -> UTF-8.  */
+      return 4;
     }
 
   bool to_host_charset
@@ -204,6 +211,46 @@ phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
 	  *inbuf += 1;
 	  *outbytesleft -= 4;
 	  *outbuf += 4;
+	}
+
+      return 0;
+    }
+
+  if (cd == 4)
+    {
+      /* HOST_UTF32 (UTF-32BE or UTF-32LE) -> UTF-8.  */
+      while (*inbytesleft >= 4)
+	{
+	  uint32_t v;
+	  memcpy (&v, *inbuf, 4);
+
+	  auto utf8 = unicode_codepoint_to_utf8 (v);
+	  if (utf8.empty ())
+	    {
+	      /* Invalid multibyte sequence.  */
+	      errno = EILSEQ;
+	      return -1;
+	    }
+
+	  if (*outbytesleft < utf8.size ())
+	    {
+	      /* Insufficient room in outbuf.  */
+	      errno = E2BIG;
+	      return -1;
+	    }
+	  memcpy (*outbuf, utf8.data (), utf8.size ());
+
+	  *inbytesleft -= 4;
+	  *inbuf += 4;
+	  *outbytesleft -= utf8.size ();
+	  *outbuf += utf8.size ();
+	}
+
+      if (*inbytesleft)
+	{
+	  /* Incomplete multibyte sequence.  */
+	  errno = EINVAL;
+	  return -1;
 	}
 
       return 0;
