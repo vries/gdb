@@ -69,6 +69,10 @@ void convert_between_encodings (const char *from, const char *to,
 				int width, struct obstack *output,
 				enum transliterations translit);
 
+/* Return the Unicode codepoint VALUE encoded using UTF-8.  Throw an error if
+   VALUE is a surrogate or out of range.  */
+
+extern gdb::byte_vector unicode_codepoint_to_utf8 (uint32_t value);
 
 /* These values are used by wchar_iterate to report errors.  */
 enum wchar_iterate_result
