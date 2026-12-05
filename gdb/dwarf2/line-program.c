@@ -188,6 +188,9 @@ private:
   /* The m_stmt_at_address value of the last line entry.  */
   bool m_stmt_at_last_address = false;
 
+  /* Whether the last line entry itself had LEF_IS_STMT set.  */
+  bool m_last_is_stmt = false;
+
   /* Set to true when this or an earlier entry at the same address has
      LEF_IS_STMT set in m_flags.  */
   bool m_stmt_at_address = false;
@@ -524,6 +527,7 @@ lnp_state_machine::record_line (bool end_sequence)
   m_last_address = m_address;
   m_last_line = m_line;
   m_stmt_at_last_address = m_stmt_at_address;
+  m_last_is_stmt = (m_flags & LEF_IS_STMT) != 0;
 }
 
 lnp_state_machine::lnp_state_machine (struct dwarf2_cu *cu, gdbarch *arch)
