@@ -99,33 +99,53 @@
 #undef ICONV_CONST
 #define ICONV_CONST const
 
-/* We allow conversions from UTF-32, wchar_t, and the host charset.
-   We allow conversions to wchar_t and the host charset.
-   Return 1 if we are converting from UTF-32BE, 2 if from UTF32-LE,
-   0 otherwise.  This is used as a flag in calls to iconv.  */
+/* Case insensitive variant of streq.  */
+
+static bool
+streq_case (const char *s1, const char *s2)
+{
+  return strcasecmp (s1, s2) == 0;
+}
+
+/* Return:
+   - 0 for host charset -> host charset
+   - 1 for UTF-32BE -> host charset
+   - 2 for UTF-32LE -> host charset
+   - -1 otherwise
+
+   Note that:
+   - wchar_t is handled the same as host charset.
+   - UTF-32 is handled the same as UTF-32BE, because the Byte Order Mark for
+     UTF-32 isn't supported.  */
 
 static iconv_t
 phony_iconv_open (const char *to, const char *from)
 {
-  if (!streq (to, "wchar_t") && !streq (to, GDB_DEFAULT_HOST_CHARSET))
+  bool from_host_charset
+    = (streq_case (from, GDB_DEFAULT_HOST_CHARSET)
+       || streq_case (from, "wchar_t"));
+  bool to_host_charset
+    = (streq_case (to, GDB_DEFAULT_HOST_CHARSET)
+       || streq_case (to, "wchar_t"));
+
+  if (from_host_charset)
     {
-      errno = EINVAL;
-      return -1;
+      if (to_host_charset)
+	return 0;
+    }
+  else if (streq_case (from, "UTF-32BE") || streq_case (from, "UTF-32"))
+    {
+      if (to_host_charset)
+	return 1;
+    }
+  else if (streq_case (from, "UTF-32LE"))
+    {
+      if (to_host_charset)
+	return 2;
     }
 
-  if (streq (from, "UTF-32BE") || streq (from, "UTF-32"))
-    return 1;
-
-  if (streq (from, "UTF-32LE"))
-    return 2;
-
-  if (!streq (from, "wchar_t") && !streq (from, GDB_DEFAULT_HOST_CHARSET))
-    {
-      errno = EINVAL;
-      return -1;
-    }
-
-  return 0;
+  errno = EINVAL;
+  return -1;
 }
 
 static int
