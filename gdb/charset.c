@@ -158,6 +158,10 @@ static size_t
 phony_iconv (iconv_t utf_flag, const char **inbuf, size_t *inbytesleft,
 	     char **outbuf, size_t *outbytesleft)
 {
+  const int errno_insufficient_room = E2BIG;
+  const int errno_invalid_multibyte_sequence = EILSEQ;
+  const int errno_incomplete_multibyte_sequence = EINVAL;
+
   if (utf_flag)
     {
       enum bfd_endian endian
@@ -169,14 +173,16 @@ phony_iconv (iconv_t utf_flag, const char **inbuf, size_t *inbytesleft,
 
 	  if (c >= 256)
 	    {
-	      errno = EILSEQ;
+	      errno = errno_invalid_multibyte_sequence;
 	      return -1;
 	    }
+
 	  if (*outbytesleft < 1)
 	    {
-	      errno = E2BIG;
+	      errno = errno_insufficient_room;
 	      return -1;
 	    }
+
 	  **outbuf = c & 0xff;
 	  ++*outbuf;
 	  --*outbytesleft;
@@ -186,8 +192,7 @@ phony_iconv (iconv_t utf_flag, const char **inbuf, size_t *inbytesleft,
 	}
       if (*inbytesleft)
 	{
-	  /* Partial sequence on input.  */
-	  errno = EINVAL;
+	  errno = errno_incomplete_multibyte_sequence;
 	  return -1;
 	}
     }
@@ -206,7 +211,7 @@ phony_iconv (iconv_t utf_flag, const char **inbuf, size_t *inbytesleft,
       *outbytesleft -= amt;
       if (*inbytesleft)
 	{
-	  errno = E2BIG;
+	  errno = errno_insufficient_room;
 	  return -1;
 	}
     }
