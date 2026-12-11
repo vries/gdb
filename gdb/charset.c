@@ -165,7 +165,13 @@ static size_t
 phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
 	     char **outbuf, size_t *outbytesleft)
 {
-  if (cd)
+  if (cd == (iconv_t) -1)
+    {
+      errno = EBADF;
+      return -1;
+    }
+
+  if (cd == 1 || cd == 2)
     {
       enum bfd_endian endian
 	= cd == 1 ? BFD_ENDIAN_BIG : BFD_ENDIAN_LITTLE;
@@ -197,8 +203,11 @@ phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
 	  errno = EINVAL;
 	  return -1;
 	}
+
+      return 0;
     }
-  else
+
+  if (cd == 0)
     {
       /* In all other cases we simply copy input bytes to the
 	 output.  */
@@ -216,11 +225,12 @@ phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
 	  errno = E2BIG;
 	  return -1;
 	}
+
+      return 0;
     }
 
-  /* The number of non-reversible conversions -- but they were all
-     reversible.  */
-  return 0;
+  errno = EBADF;
+  return -1;
 }
 
 #else /* PHONY_ICONV */
