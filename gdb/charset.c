@@ -126,6 +126,32 @@ phony_iconv_classify_encoding (const char *s)
   return phony_iconv_unsupported;
 }
 
+/* Return an iconv_t encoding pair <FROM, TO>.  */
+
+static iconv_t
+phony_iconv_pack (enum phony_iconv_encoding from,
+		  enum phony_iconv_encoding to)
+{
+  size_t bit_size = sizeof (iconv_t) * 8 / 2;
+  iconv_t cd = from | (to << bit_size);
+  return cd;
+}
+
+/* Given that CD is iconv_t encoding pair <from, to>, return from if FROM_P,
+   else to.  */
+
+static enum phony_iconv_encoding
+phony_iconv_unpack (iconv_t cd, bool from_p)
+{
+  size_t bit_size = sizeof (iconv_t) * 8 / 2;
+  iconv_t mask = (1 << bit_size) - 1;
+  enum phony_iconv_encoding from
+    = (enum phony_iconv_encoding) (cd & mask);
+  enum phony_iconv_encoding to
+    = (enum phony_iconv_encoding) ((cd >> bit_size) & mask);
+  return from_p ? from : to;
+}
+
 /* We allow conversions from UTF-32, wchar_t, and the host charset.
    We allow conversions to wchar_t and the host charset.
    Return 1 if we are converting from UTF-32BE, 2 if from UTF32-LE,
@@ -139,17 +165,19 @@ phony_iconv_open (const char *to, const char *from)
   enum phony_iconv_encoding to_encoding
     = phony_iconv_classify_encoding (to);
 
+  iconv_t cd = phony_iconv_pack (from_encoding, to_encoding);
+
   if (from_encoding == phony_iconv_host_charset
       && to_encoding == phony_iconv_host_charset)
-    return 0;
+    return cd;
 
   if (from_encoding == phony_iconv_utf_32be
       && to_encoding == phony_iconv_host_charset)
-    return 1;
+    return cd;
 
   if (from_encoding == phony_iconv_utf_32le
       && to_encoding == phony_iconv_host_charset)
-    return 2;
+    return cd;
 
   errno = EINVAL;
   return -1;
@@ -171,10 +199,17 @@ phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
       return -1;
     }
 
-  if (cd == 1 || cd == 2)
+  enum phony_iconv_encoding from_encoding = phony_iconv_unpack (cd, true);
+  enum phony_iconv_encoding to_encoding = phony_iconv_unpack (cd, false);
+
+  if ((from_encoding == phony_iconv_utf_32be
+       || from_encoding == phony_iconv_utf_32le)
+      && to_encoding == phony_iconv_host_charset)
     {
       enum bfd_endian endian
-	= cd == 1 ? BFD_ENDIAN_BIG : BFD_ENDIAN_LITTLE;
+	= (from_encoding == phony_iconv_utf_32be
+	   ? BFD_ENDIAN_BIG
+	   : BFD_ENDIAN_LITTLE);
       while (*inbytesleft >= 4)
 	{
 	  unsigned long c
@@ -207,7 +242,8 @@ phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
       return 0;
     }
 
-  if (cd == 0)
+  if (from_encoding == phony_iconv_host_charset
+      && to_encoding == phony_iconv_host_charset)
     {
       /* In all other cases we simply copy input bytes to the
 	 output.  */
