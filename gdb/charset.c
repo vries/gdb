@@ -104,7 +104,8 @@
 enum phony_iconv_encoding
 {
   phony_iconv_unsupported = -1,
-  phony_iconv_host_charset,
+  phony_iconv_iso_8859_1,
+  phony_iconv_cp1252,
   phony_iconv_utf_32be,
   phony_iconv_utf_32le
 };
@@ -114,8 +115,16 @@ enum phony_iconv_encoding
 static enum phony_iconv_encoding
 phony_iconv_classify_encoding (const char *s)
 {
-  if (streq (s, GDB_DEFAULT_HOST_CHARSET) || streq (s, "wchar_t"))
-    return phony_iconv_host_charset;
+  if (streq (s, GDB_DEFAULT_HOST_CHARSET))
+    {
+      if (streq (s, "ISO-8859-1"))
+	return phony_iconv_iso_8859_1;
+      if (streq (s, "CP1252"))
+	return phony_iconv_cp1252;
+    }
+
+  if (streq (s, "wchar_t"))
+    return phony_iconv_classify_encoding (GDB_DEFAULT_HOST_CHARSET);
 
   if (streq (s, "UTF-32BE") || streq (s, "UTF-32"))
     return phony_iconv_utf_32be;
@@ -167,16 +176,25 @@ phony_iconv_open (const char *to, const char *from)
 
   iconv_t cd = phony_iconv_pack (from_encoding, to_encoding);
 
-  if (from_encoding == phony_iconv_host_charset
-      && to_encoding == phony_iconv_host_charset)
+  bool from_phony_iconv_host_charset
+    = (from_encoding == phony_iconv_iso_8859_1
+       || from_encoding == phony_iconv_cp1252);
+
+  bool to_phony_iconv_host_charset
+    = (to_encoding == phony_iconv_iso_8859_1
+       || to_encoding == phony_iconv_cp1252);
+
+  if (from_phony_iconv_host_charset
+      && to_phony_iconv_host_charset
+      && from_encoding == to_encoding)
     return cd;
 
   if (from_encoding == phony_iconv_utf_32be
-      && to_encoding == phony_iconv_host_charset)
+      && to_phony_iconv_host_charset)
     return cd;
 
   if (from_encoding == phony_iconv_utf_32le
-      && to_encoding == phony_iconv_host_charset)
+      && to_phony_iconv_host_charset)
     return cd;
 
   errno = EINVAL;
@@ -202,9 +220,17 @@ phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
   enum phony_iconv_encoding from_encoding = phony_iconv_unpack (cd, true);
   enum phony_iconv_encoding to_encoding = phony_iconv_unpack (cd, false);
 
+  bool from_phony_iconv_host_charset
+    = (from_encoding == phony_iconv_iso_8859_1
+       || from_encoding == phony_iconv_cp1252);
+
+  bool to_phony_iconv_host_charset
+    = (to_encoding == phony_iconv_iso_8859_1
+       || to_encoding == phony_iconv_cp1252);
+
   if ((from_encoding == phony_iconv_utf_32be
        || from_encoding == phony_iconv_utf_32le)
-      && to_encoding == phony_iconv_host_charset)
+      && to_phony_iconv_host_charset)
     {
       enum bfd_endian endian
 	= (from_encoding == phony_iconv_utf_32be
@@ -242,8 +268,9 @@ phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
       return 0;
     }
 
-  if (from_encoding == phony_iconv_host_charset
-      && to_encoding == phony_iconv_host_charset)
+  if (from_phony_iconv_host_charset
+      && to_phony_iconv_host_charset
+      && from_encoding == to_encoding)
     {
       /* In all other cases we simply copy input bytes to the
 	 output.  */
