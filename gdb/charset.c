@@ -207,6 +207,24 @@ phony_iconv_close (iconv_t arg)
   return 0;
 }
 
+/* Return true if Unicode codepoint C can be encoded in encoding E.  */
+
+static inline bool
+phony_iconv_can_encode_codepoint (uint32_t c, enum phony_iconv_encoding e)
+{
+  switch (e)
+    {
+    case phony_iconv_cp1252:
+      if (c >= 0x80 && c <= 0x9f)
+	return false;
+      [[fallthrough]];
+    case phony_iconv_iso_8859_1:
+      return c < 0x100;
+    default:
+      return true;
+    }
+}
+
 static size_t
 phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
 	     char **outbuf, size_t *outbytesleft)
@@ -241,7 +259,7 @@ phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
 	  unsigned long c
 	    = extract_unsigned_integer ((const gdb_byte *)*inbuf, 4, endian);
 
-	  if (c >= 256)
+	  if (!phony_iconv_can_encode_codepoint (c, to_encoding))
 	    {
 	      errno = EILSEQ;
 	      return -1;
