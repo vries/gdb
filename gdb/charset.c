@@ -246,52 +246,113 @@ phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
     = (to_encoding == phony_iconv_iso_8859_1
        || to_encoding == phony_iconv_cp1252);
 
-  if ((from_encoding == phony_iconv_utf_32be
-       || from_encoding == phony_iconv_utf_32le)
-      && to_phony_iconv_host_charset)
+  bool do_memcpy = (from_phony_iconv_host_charset
+		    && to_phony_iconv_host_charset
+		    && from_encoding == to_encoding);
+
+  if (!do_memcpy)
     {
-      enum bfd_endian endian
-	= (from_encoding == phony_iconv_utf_32be
-	   ? BFD_ENDIAN_BIG
-	   : BFD_ENDIAN_LITTLE);
-      while (*inbytesleft >= 4)
+      enum bfd_endian endian;
+
+      while (*inbytesleft != 0)
 	{
-	  unsigned long c
-	    = extract_unsigned_integer ((const gdb_byte *)*inbuf, 4, endian);
+	  unsigned long c;
+
+	  size_t from_size;
+	  switch (from_encoding)
+	    {
+	    case phony_iconv_iso_8859_1:
+	    case phony_iconv_cp1252:
+	      from_size = 1;
+	      if (*inbytesleft < from_size)
+		{
+		  from_size = 0;
+		  break;
+		}
+	      c = (unsigned char) (*inbuf)[0];
+	      break;
+	    case phony_iconv_utf_32be:
+	    case phony_iconv_utf_32le:
+	      from_size = 4;
+	      if (*inbytesleft < from_size)
+		{
+		  from_size = 0;
+		  break;
+		}
+	      endian = (from_encoding == phony_iconv_utf_32be
+			? BFD_ENDIAN_BIG
+			: BFD_ENDIAN_LITTLE);
+	      c = extract_unsigned_integer ((const gdb_byte *)*inbuf, 4,
+					    endian);
+	      break;
+	    default:
+	      errno = EBADF;
+	      return -1;
+	    }
+
+	  if (from_size == 0)
+	    {
+	      /* Partial sequence on input.  */
+	      errno = EINVAL;
+	      return -1;
+	    }
 
 	  if (!phony_iconv_can_encode_codepoint (c, to_encoding))
 	    {
 	      errno = EILSEQ;
 	      return -1;
 	    }
-	  if (*outbytesleft < 1)
+
+	  size_t to_size;
+	  switch (to_encoding)
+	    {
+	    case phony_iconv_iso_8859_1:
+	    case phony_iconv_cp1252:
+	      to_size = 1;
+	      if (*outbytesleft < to_size)
+		{
+		  to_size = 0;
+		  break;
+		}
+	      (*outbuf)[0] = c & 0xff;
+	      break;
+	    case phony_iconv_utf_32be:
+	    case phony_iconv_utf_32le:
+	      to_size = 4;
+	      if (*outbytesleft < to_size)
+		{
+		  to_size = 0;
+		  break;
+		}
+	      endian = (to_encoding == phony_iconv_utf_32be
+			? BFD_ENDIAN_BIG
+			: BFD_ENDIAN_LITTLE);
+	      store_unsigned_integer ((gdb_byte *) *outbuf, to_size,
+				      endian, c);
+	      break;
+	    default:
+	      errno = EBADF;
+	      return -1;
+	    }
+
+	  if (to_size == 0)
 	    {
 	      errno = E2BIG;
 	      return -1;
 	    }
-	  **outbuf = c & 0xff;
-	  ++*outbuf;
-	  --*outbytesleft;
 
-	  *inbuf += 4;
-	  *inbytesleft -= 4;
-	}
-      if (*inbytesleft)
-	{
-	  /* Partial sequence on input.  */
-	  errno = EINVAL;
-	  return -1;
+	  *outbuf += to_size;
+	  *outbytesleft -= to_size;
+
+	  *inbuf += from_size;
+	  *inbytesleft -= from_size;
 	}
 
       return 0;
     }
 
-  if (from_phony_iconv_host_charset
-      && to_phony_iconv_host_charset
-      && from_encoding == to_encoding)
+  if (do_memcpy)
     {
-      /* In all other cases we simply copy input bytes to the
-	 output.  */
       size_t amt = *inbytesleft;
 
       if (amt > *outbytesleft)
