@@ -139,25 +139,20 @@ phony_iconv_open (const char *to, const char *from)
   enum phony_iconv_encoding to_encoding
     = phony_iconv_classify_encoding (to);
 
-  if (to_encoding != phony_iconv_host_charset)
-    {
-      errno = EINVAL;
-      return -1;
-    }
+  if (from_encoding == phony_iconv_host_charset
+      && to_encoding == phony_iconv_host_charset)
+    return 0;
 
-  if (from_encoding == phony_iconv_utf_32be)
+  if (from_encoding == phony_iconv_utf_32be
+      && to_encoding == phony_iconv_host_charset)
     return 1;
 
-  if (from_encoding == phony_iconv_utf_32le)
+  if (from_encoding == phony_iconv_utf_32le
+      && to_encoding == phony_iconv_host_charset)
     return 2;
 
-  if (from_encoding != phony_iconv_host_charset)
-    {
-      errno = EINVAL;
-      return -1;
-    }
-
-  return 0;
+  errno = EINVAL;
+  return -1;
 }
 
 static int
