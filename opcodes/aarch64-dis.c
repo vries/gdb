@@ -44,7 +44,9 @@ enum map_type
   MAP_DATA
 };
 
-static aarch64_feature_set arch_variant; /* See select_aarch64_variant.  */
+/* See select_aarch64_variant.  */
+static aarch64_feature_set arch_variant = AARCH64_ALL_FEATURES;
+
 static enum map_type last_type;
 static int last_mapping_sym = -1;
 static bfd_vma last_stop_offset = 0;
@@ -4408,11 +4410,11 @@ select_aarch64_variant (unsigned mach)
     }
 }
 
-/* Entry-point of the AArch64 disassembler.  */
+/* Helper function for print_insn_aarch64.  */
 
-int
-print_insn_aarch64 (bfd_vma pc,
-		    struct disassemble_info *info)
+static int
+print_insn_aarch64_1 (bfd_vma pc,
+		      struct disassemble_info *info)
 {
   bfd_byte	buffer[INSNLEN];
   int		status;
@@ -4422,7 +4424,6 @@ print_insn_aarch64 (bfd_vma pc,
   unsigned int	size = 4;
   unsigned long	data;
   aarch64_operand_error errors;
-  static bool set_features;
 
   if (info->disassembler_options)
     {
@@ -4434,11 +4435,7 @@ print_insn_aarch64 (bfd_vma pc,
       info->disassembler_options = NULL;
     }
 
-  if (!set_features)
-    {
-      select_aarch64_variant (info->mach);
-      set_features = true;
-    }
+  select_aarch64_variant (info->mach);
 
   /* Aarch64 instructions are always little-endian */
   info->endian_code = BFD_ENDIAN_LITTLE;
@@ -4586,6 +4583,18 @@ print_insn_aarch64 (bfd_vma pc,
   (*printer) (pc, data, info, &errors);
 
   return size;
+}
+
+/* Entry-point of the AArch64 disassembler.  */
+
+int
+print_insn_aarch64 (bfd_vma pc,
+		    struct disassemble_info *info)
+{
+  aarch64_feature_set save_arch_variant = arch_variant;
+  int res = print_insn_aarch64_1 (pc, info);
+  arch_variant = save_arch_variant;
+  return res;
 }
 
 void
