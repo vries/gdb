@@ -99,6 +99,33 @@
 #undef ICONV_CONST
 #define ICONV_CONST const
 
+/* Encodings used for phony iconv.  */
+
+enum phony_iconv_encoding
+{
+  phony_iconv_unsupported = -1,
+  phony_iconv_host_charset,
+  phony_iconv_utf_32be,
+  phony_iconv_utf_32le
+};
+
+/* Classify string S as an encoding.  */
+
+static enum phony_iconv_encoding
+phony_iconv_classify_encoding (const char *s)
+{
+  if (streq (s, GDB_DEFAULT_HOST_CHARSET) || streq (s, "wchar_t"))
+    return phony_iconv_host_charset;
+
+  if (streq (s, "UTF-32BE") || streq (s, "UTF-32"))
+    return phony_iconv_utf_32be;
+
+  if (streq (s, "UTF-32LE"))
+    return phony_iconv_utf_32le;
+
+  return phony_iconv_unsupported;
+}
+
 /* We allow conversions from UTF-32, wchar_t, and the host charset.
    We allow conversions to wchar_t and the host charset.
    Return 1 if we are converting from UTF-32BE, 2 if from UTF32-LE,
@@ -107,19 +134,24 @@
 static iconv_t
 phony_iconv_open (const char *to, const char *from)
 {
-  if (!streq (to, "wchar_t") && !streq (to, GDB_DEFAULT_HOST_CHARSET))
+  enum phony_iconv_encoding from_encoding
+    = phony_iconv_classify_encoding (from);
+  enum phony_iconv_encoding to_encoding
+    = phony_iconv_classify_encoding (to);
+
+  if (to_encoding != phony_iconv_host_charset)
     {
       errno = EINVAL;
       return -1;
     }
 
-  if (streq (from, "UTF-32BE") || streq (from, "UTF-32"))
+  if (from_encoding == phony_iconv_utf_32be)
     return 1;
 
-  if (streq (from, "UTF-32LE"))
+  if (from_encoding == phony_iconv_utf_32le)
     return 2;
 
-  if (!streq (from, "wchar_t") && !streq (from, GDB_DEFAULT_HOST_CHARSET))
+  if (from_encoding != phony_iconv_host_charset)
     {
       errno = EINVAL;
       return -1;
