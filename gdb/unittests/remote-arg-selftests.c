@@ -38,6 +38,9 @@ struct arg_test_desc
   std::string joined;
 };
 
+#define __MINGW32__
+
+
 /* The list of tests.  */
 arg_test_desc desc[] = {
   { "", {}, "" },
@@ -77,6 +80,8 @@ arg_test_desc desc[] = {
   { "a 'b c", { "a", "b c" }, R"(a b\ c)" },
 };
 
+#undef __MINGW32__
+
 /* Run the remote argument passing self tests.  */
 
 static void
@@ -85,15 +90,18 @@ self_test ()
   int failure_count = 0;
   for (const auto &d : desc)
     {
+      SELF_CHECK (failure_count == 0);
       if (run_verbose ())
 	{
 	  if (&d != &desc[0])
 	    debug_printf ("------------------------------\n");
+
 	  debug_printf ("Input (%s)\n", d.input.c_str ());
 	}
 
       /* Split argument string into individual arguments.  */
-      std::vector<std::string> split_args = gdb::remote_args::split (d.input);
+      std::vector<std::string> split_args
+	= gdb::remote_args::split (d.input, true);
 
       if (run_verbose ())
 	{
@@ -125,7 +133,7 @@ self_test ()
 
       /* Now join the arguments.  */
       std::string joined_args
-	= gdb::remote_args::join (split_args);
+	= gdb::remote_args::join (split_args, true);
 
       if (run_verbose ())
 	debug_printf ("Joined (%s), expected (%s)\n",
@@ -145,7 +153,7 @@ self_test ()
 	 again then each individual argument should be the same as those in
 	 SPLIT_ARGS.  So test that next.  */
       std::vector<std::string> split_args_v2
-	= gdb::remote_args::split (joined_args);
+	= gdb::remote_args::split (joined_args, true);
 
       if (split_args_v2 != split_args)
 	{

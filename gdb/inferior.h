@@ -564,7 +564,8 @@ public:
   template<typename T>
   void set_args (gdb::span<T const> args, bool escape_shell_char)
   {
-    this->set_args (construct_inferior_arguments (args, escape_shell_char));
+    this->set_args (construct_inferior_arguments (args, escape_shell_char,
+						  gdb::get_mingw32 ()));
   }
 
   /* Get the argument string to use when running this inferior.

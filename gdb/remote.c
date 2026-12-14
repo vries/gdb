@@ -11217,7 +11217,7 @@ remote_target::extended_remote_run (const std::string &remote_exec_file,
     {
       std::vector<std::string> split_args;
       if (!m_features.remote_vrun_single_arg_p ())
-	split_args = gdb::remote_args::split (args);
+	split_args = gdb::remote_args::split (args, gdb::get_mingw32 ());
       else
 	split_args.push_back (args);
 
@@ -12717,19 +12717,22 @@ test_remote_args_command (const char *args, int from_tty)
   if (args == nullptr)
     error (_("missing argument string"));
 
-  std::vector<std::string> split_args = gdb::remote_args::split (args);
+  std::vector<std::string> split_args
+    = gdb::remote_args::split (args, gdb::get_mingw32 ());
 
   gdb_printf ("Input (%s)\n", args);
   for (const std::string &a : split_args)
     gdb_printf ("  (%s)\n", a.c_str ());
 
-  std::string joined_args = gdb::remote_args::join (split_args);
+  std::string joined_args
+    = gdb::remote_args::join (split_args, gdb::get_mingw32 ());
 
   gdb_printf ("Output (%s)\n", joined_args.c_str ());
 
-  std::vector<std::string> resplit = gdb::remote_args::split (joined_args);
+  std::vector<std::string> resplit
+    = gdb::remote_args::split (joined_args, gdb::get_mingw32 ());
 
-  std::string rejoined = gdb::remote_args::join (resplit);
+  std::string rejoined = gdb::remote_args::join (resplit, gdb::get_mingw32 ());
 
   if (joined_args != rejoined || split_args != resplit)
     {

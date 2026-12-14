@@ -42,7 +42,7 @@ namespace remote_args
 /* ARGS is an inferior argument string.  This function splits ARGS into
    individual arguments and returns a vector containing each argument.  */
 
-extern std::vector<std::string> split (const std::string &args);
+extern std::vector<std::string> split (const std::string &args, bool mingw32);
 
 /* Join together the separate arguments in ARGS and build a single
    inferior argument string.  The string returned by this function will be
@@ -60,9 +60,10 @@ extern std::vector<std::string> split (const std::string &args);
 
 template<typename T>
 inline std::string
-join (const std::vector<T> &args)
+join (const std::vector<T> &args, bool mingw32)
 {
-  return construct_inferior_arguments (gdb::span<const T> (args), false);
+  return construct_inferior_arguments (gdb::span<const T> (args), false,
+				       mingw32);
 }
 
 } /* namespace remote_args */

@@ -3517,7 +3517,7 @@ handle_v_run (char *own_buf)
 	program_args.clear ();
     }
   else
-    program_args = gdb::remote_args::join (new_argv);
+    program_args = gdb::remote_args::join (new_argv, gdb::get_mingw32 ());
 
   try
     {
@@ -4585,7 +4585,8 @@ captured_main (int argc, char *argv[])
 
       int n = argc - (next_arg - argv);
       gdb::span<char * const> args_view (&next_arg[1], &next_arg[n]);
-      program_args = construct_inferior_arguments (args_view, escape_args);
+      program_args = construct_inferior_arguments (args_view, escape_args,
+						   gdb::get_mingw32 ());
 
       /* Wait till we are at first instruction in program.  */
       target_create_inferior (program_path.get (), program_args);

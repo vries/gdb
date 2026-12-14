@@ -237,6 +237,18 @@
 #define HAVE_USEFUL_SBRK 1
 #endif
 
+namespace gdb
+{
+static inline bool get_mingw32 ()
+{
+#ifdef __MINGW32__
+  return true;
+#else
+  return false;
+#endif
+}
+}
+
 #else
 #  error gdbsupport/common-defs.h should not be included manually
 #endif /* GDBSUPPORT_COMMON_DEFS_H */

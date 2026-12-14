@@ -90,7 +90,7 @@ isquote (const char c)
 /* See remote-args.h.  */
 
 std::vector<std::string>
-gdb::remote_args::split (const std::string &args)
+gdb::remote_args::split (const std::string &args, bool mingw32)
 {
   std::vector<std::string> remote_args;
 
@@ -98,7 +98,7 @@ gdb::remote_args::split (const std::string &args)
   bool squote = false, dquote = false;
 
   /* Create a shorter alias for SPECIAL_SHELL_CHARACTERS.  */
-  const char *special = special_shell_characters;
+  const char *special = special_shell_characters (mingw32);
 
   /* Characters that are special within double quotes.  */
   static const char dquote_special[] = "$`\\";

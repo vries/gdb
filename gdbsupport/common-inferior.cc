@@ -32,18 +32,14 @@ bool startup_with_shell = true;
    be the empty string.  */
 
 static std::string
-escape_characters (const char *arg, const char *special)
+escape_characters (const char *arg, const char *special, bool mingw32)
 {
   gdb_assert (special != nullptr);
   gdb_assert (arg != nullptr);
 
   std::string result;
 
-#ifdef __MINGW32__
-  static const char quote = '"';
-#else
-  static const char quote = '\'';
-#endif
+  static const char quote = mingw32 ? '"' : '\'';
 
   /* Need to handle empty arguments specially.  */
   if (arg[0] == '\0')
@@ -57,15 +53,13 @@ escape_characters (const char *arg, const char *special)
      might need reworking.  */
   else
     {
-#ifdef __MINGW32__
       bool quoted = false;
-
-      if (strpbrk (arg, special) != nullptr)
+      if (mingw32 && strpbrk (arg, special) != nullptr)
 	{
 	  quoted = true;
 	  result += quote;
 	}
-#endif
+
       for (const char *cp = arg; *cp; ++cp)
 	{
 	  if (*cp == '\n')
@@ -78,19 +72,17 @@ escape_characters (const char *arg, const char *special)
 	    }
 	  else
 	    {
-#ifdef __MINGW32__
-	      if (*cp == quote)
-#else
-		if (strchr (special, *cp) != nullptr)
-#endif
+	      if ((mingw32 && *cp == quote)
+		  || (!mingw32 && strchr (special, *cp) != nullptr))
 		  result += '\\';
 	      result += *cp;
 	    }
 	}
-#ifdef __MINGW32__
-      if (quoted)
-	result += quote;
-#endif
+      if (mingw32)
+	{
+	  if (quoted)
+	    result += quote;
+	}
     }
 
   return result;
@@ -99,9 +91,9 @@ escape_characters (const char *arg, const char *special)
 /* Return a version of ARG that has special shell characters escaped.  */
 
 static std::string
-escape_shell_characters (const char *arg)
+escape_shell_characters (const char *arg, bool mingw32)
 {
-  return escape_characters (arg, special_shell_characters);
+  return escape_characters (arg, special_shell_characters (mingw32), mingw32);
 }
 
 /* Return a version of ARG that has quote characters and white space
@@ -109,15 +101,12 @@ escape_shell_characters (const char *arg)
    when splitting a string into separate arguments.  */
 
 static std::string
-escape_gdb_characters (const char * arg)
+escape_gdb_characters (const char * arg, bool mingw32)
 {
-#ifdef __MINGW32__
-  static const char special[] = "\" \t\n";
-#else
-  static const char special[] = "\"' \t\n";
-#endif
 
-  return escape_characters (arg, special);
+  static const char *special = mingw32 ? "\" \t\n" : "\"' \t\n";
+
+  return escape_characters (arg, special, mingw32);
 }
 
 /* Template function that converts a T to a 'const char *'.  */
@@ -157,7 +146,7 @@ to_char_ptr (const std::string &arg)
 template<typename T>
 std::string
 construct_inferior_arguments (gdb::span<T const> argv,
-			      bool escape_shell_char)
+			      bool escape_shell_char, bool mingw32)
 {
   /* Select the desired escape function.  */
   const auto escape_func = (escape_shell_char
@@ -171,7 +160,7 @@ construct_inferior_arguments (gdb::span<T const> argv,
       if (!result.empty ())
 	result += " ";
 
-      result += escape_func (to_char_ptr (a));
+      result += escape_func (to_char_ptr (a), mingw32);
     }
 
   return result;
@@ -183,18 +172,18 @@ template
 std::string
 construct_inferior_arguments
   (gdb::span<gdb::unique_xmalloc_ptr<char> const> argv,
-   bool escape_shell_char);
+   bool escape_shell_char, bool mingw32);
 
 /* Instantiate for T = 'char *'.  */
 
 template
 std::string
 construct_inferior_arguments (gdb::span<char * const> argv,
-			      bool escape_shell_char);
+			      bool escape_shell_char, bool mingw32);
 
 /* Instantiate for T = 'std::string'.  */
 
 template
 std::string
 construct_inferior_arguments (gdb::span<std::string const> argv,
-			      bool escape_shell_char);
+			      bool escape_shell_char, bool mingw32);

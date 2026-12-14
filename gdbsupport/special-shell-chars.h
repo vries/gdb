@@ -20,16 +20,27 @@
 #ifndef GDBSUPPORT_SPECIAL_SHELL_CHARS_H
 #define GDBSUPPORT_SPECIAL_SHELL_CHARS_H
 
-constexpr inline char special_shell_characters[]
-#ifdef __MINGW32__
-	/* This holds all the characters considered special to the
-	   Windows shells.  */
-	= "\"!&*|[]{}<>?`~^=;, \t\n";
-#else
+static inline const char *
+special_shell_characters (bool mingw32)
+{
+  static const char *special_shell_characters_choices[]
+  {
+    /* This holds all the characters considered special to the
+       Windows shells.  */
+    "\"!&*|[]{}<>?`~^=;, \t\n",
 	/* This holds all the characters considered special to the
 	   typical Unix shells.  We include `^' because the SunOS
 	   /bin/sh treats it as a synonym for `|'.  */
-	= "\"!#$&*()\\|[]{}<>?'`~^; \t\n";
-#endif
+    "\"!#$&*()\\|[]{}<>?'`~^; \t\n"
+  };
+
+ switch (mingw32)
+    {
+    case true:
+      return special_shell_characters_choices[0];
+    case false:
+      return special_shell_characters_choices[1];
+    }
+}
 
 #endif /* GDBSUPPORT_SPECIAL_SHELL_CHARS_H */
