@@ -8717,6 +8717,13 @@ keep_going_stepped_thread (struct thread_info *tp)
   execution_control_state ecs (tp);
   switch_to_thread (tp);
 
+  if (!tp->control.currently_stepping)
+    {
+      infrun_debug_printf ("previously stepped thread not single-stepping");
+      keep_going_pass_signal (&ecs);
+      return true;
+    }
+
   tp->set_stop_pc (regcache_read_pc (get_thread_regcache (tp)));
   frame = get_current_frame ();
 
