@@ -467,11 +467,26 @@ lnp_state_machine::record_line (bool end_sequence)
      at entry 55/0x10000750 with:
      - m_last_address == 0x1000074c
      - m_address == 0x10000750
-     - m_last_line == 54.  */
+     - m_last_line == 54
+
+     and for:
+
+       Line   Address	View   Stmt
+	 42    0x1191		  x
+	 43    0x1191	   1	  x
+	 43    0x1191	   2
+	 53    0x1191	   3
+	 38    0x1197		  x
+	 40    0x1197	   1	  x
+
+     at entry 38/0x1197 with:
+     - m_last_address == 0x1191
+     - m_address == 0x1197
+     - m_last_line == 53.  */
   if (m_address != m_last_address
       && m_stmt_at_last_address
       && m_cu->producer_is_gcc ()
-      && (m_flags & LEF_IS_STMT) == 0)
+      && !m_last_is_stmt)
     dwarf_find_and_extend_inline_block_range (m_cu, m_last_address,
 					      m_address, m_last_line);
 

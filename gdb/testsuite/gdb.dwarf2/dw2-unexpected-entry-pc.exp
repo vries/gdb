@@ -262,19 +262,26 @@ proc run_test { producer entry_label dwarf_version with_line_table } {
     gdb_breakpoint bar
     gdb_test "continue" $re
 
+    # Adjust for dwarf_find_and_extend_inline_block_range effects.
+    if { $producer eq "gcc" && $with_line_table } {
+	set end_block $::foo_7
+    } else {
+	set end_block $::foo_6
+    }
+
     # Inspect the block structure of `bar` at this location.  We are
     # expecting that the empty range (that contained the entry-pc) has
     # been removed from the block, and that the entry-pc has its
     # default value.
     gdb_test "maint info blocks" \
 	[multi_line \
-	     "\\\[\\(block \\*\\) $::hex\\\] $::foo_1\\.\\.$::foo_6" \
+	     "\\\[\\(block \\*\\) $::hex\\\] $::foo_1\\.\\.$end_block" \
 	     "  entry pc: $entry_pc" \
 	     "  inline function: bar" \
 	     "  symbol count: $::decimal" \
 	     "  address ranges:$empty_range_re" \
 	     "    $::foo_1\\.\\.$::foo_2" \
-	     "    $::foo_5\\.\\.$::foo_6"]
+	     "    $::foo_5\\.\\.$end_block"]
 }
 
 foreach_with_prefix producer { other gcc } {
