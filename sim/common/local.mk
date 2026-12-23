@@ -142,7 +142,7 @@ GEN_MODULES_C_SRCS = \
 	$(AM_V_GEN)set -e; \
 	LANG=C ; export LANG; \
 	LC_ALL=C ; export LC_ALL; \
-	sed -n -e '/^sim_install_/{s/^\(sim_install_[a-z_0-9A-Z]*\).*/\1/;p}' $(GEN_MODULES_C_SRCS) | sort >$@.l-tmp; \
+	sed -n -e 's/^\(sim_install_[a-z_0-9A-Z]*\).*/\1/p' $(GEN_MODULES_C_SRCS) | sort >$@.l-tmp; \
 	( \
 	echo '/* Do not modify this file.  */'; \
 	echo '/* It is created automatically by the Makefile.  */'; \
