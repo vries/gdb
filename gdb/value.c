@@ -3105,6 +3105,18 @@ value::primitive_field (LONGEST offset, int fieldno, struct type *arg_type)
       else
 	boffset = arg_type->field (fieldno).loc_bitpos () / 8;
 
+      boffset += offset + embedded_offset ();
+      if (boffset < 0 || boffset >= enclosing_type ()->length ())
+	{
+	  if (lval () != lval_memory)
+	    error (_("virtual base class can't be read: not in memory"));
+
+	  CORE_ADDR base_addr = address () + boffset;
+	  v = value_at_lazy (type, base_addr);
+	  v->fetch_lazy ();
+	  return v;
+	}
+
       if (lazy ())
 	v = value::allocate_lazy (enclosing_type ());
       else
@@ -3114,7 +3126,7 @@ value::primitive_field (LONGEST offset, int fieldno, struct type *arg_type)
 	}
       v->deprecated_set_type (type);
       v->set_offset (this->offset ());
-      v->set_embedded_offset (offset + embedded_offset () + boffset);
+      v->set_embedded_offset (boffset);
     }
   else if (NULL != type->dyn_prop (DYN_PROP_DATA_LOCATION))
     {
