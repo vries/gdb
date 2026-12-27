@@ -2100,10 +2100,7 @@ struct_field_searcher::search (struct value *arg1, LONGEST offset,
 
 	      base_addr = arg1->address () + boffset;
 	      v2 = value_at_lazy (basetype, base_addr);
-	      if (target_read_memory (base_addr,
-				      v2->contents_raw ().data (),
-				      v2->type ()->length ()) != 0)
-		error (_("virtual baseclass botch"));
+	      v2->fetch_lazy ();
 	    }
 	  else
 	    {
