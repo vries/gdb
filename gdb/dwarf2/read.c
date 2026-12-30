@@ -13605,6 +13605,33 @@ read_unspecified_type (struct die_info *die, struct dwarf2_cu *cu)
 
   type = (type_allocator (cu->per_objfile->objfile, cu->lang ())
 	  .new_type (TYPE_CODE_VOID, 0, nullptr));
+
+  /* Handle debug info for nullptr_t:
+
+     <1><89>: Abbrev Number: 6 (DW_TAG_typedef)
+	<8a>   DW_AT_name	 : nullptr_t
+	<92>   DW_AT_type	 : <0x96>
+     <1><96>: Abbrev Number: 7 (DW_TAG_unspecified_type)
+	<97>   DW_AT_name	 : decltype(nullptr)
+
+     getting us:
+
+     (gdb) ptype nullptr_t
+     type = void *
+     (gdb) whatis nullptr_t
+     type = decltype(nullptr)
+
+     IWBN to not get void *, but that doesn't seem to be possible without
+     special casing in type printing.  */
+  const char *name_nullptr_t = "decltype(nullptr)";
+  const char *die_name = dwarf2_string_attr (die, DW_AT_name, cu);
+  if (die_name != nullptr && streq (die_name, name_nullptr_t))
+    {
+      type = make_pointer_type (type);
+      type->set_name (name_nullptr_t);
+      return set_die_type (die, type, cu);
+    }
+
   type->set_name (dwarf2_name (die, cu));
 
   /* In Ada, an unspecified type is typically used when the description

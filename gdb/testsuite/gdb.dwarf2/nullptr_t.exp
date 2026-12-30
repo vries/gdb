@@ -40,5 +40,15 @@ with_complaints 5 {
 }
 
 gdb_test "maint print symbols" \
-    "typedef void decltype\\(nullptr\\); \r\n.*" \
+    [multi_line \
+	 [string_to_regexp "typedef void *decltype(nullptr); "] \
+	 ".*"] \
     "decltype(nullptr) symbol"
+
+gdb_test "ptype std::nullptr_t" \
+    [string_to_regexp "type = void *"]
+
+set sizeof_void_ptr [get_sizeof "void *" -1]
+
+gdb_test "p sizeof (std::nullptr_t)" \
+    "$valnum_re = $sizeof_void_ptr"
